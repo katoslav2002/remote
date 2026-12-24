@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
+<meta name="theme-color" content="#f4f5f2" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#161a19" media="(prefers-color-scheme:dark)">
+<title>リモコン</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">
+<style>
+:root{color-scheme:light dark;--bg:#f4f5f2;--card:#fff;--ink:#1c2422;--sub:#5c6764;--line:#d8ddd9;--go:#0b6b57;--goi:#fff;--vps:#8a4b00;--bad:#a92b20;--ok:#0b6b57}
+@media(prefers-color-scheme:dark){:root{--bg:#161a19;--card:#202624;--ink:#e9eeeb;--sub:#a0aca8;--line:#38413e;--go:#58c7ac;--goi:#08241d;--vps:#f0ae5c;--bad:#ff9186;--ok:#58c7ac}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+h1{font-size:18px;margin:0}h2{font-size:14px;margin:0 0 8px;color:var(--sub);font-weight:600}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 16px}
+button:disabled{opacity:.45}:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:4px;gap:4px}
+.seg button{border:0;border-radius:8px;min-height:44px}.seg [aria-pressed=true]{background:var(--go);color:var(--goi);font-weight:700}
+body.vps{--go:var(--vps)}@media(prefers-color-scheme:light){body.vps{--goi:#fff}}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px}
+.row{display:flex;justify-content:space-between;gap:12px}.nums{display:flex;gap:20px;margin-top:6px}.nums b{font-size:22px;font-variant-numeric:tabular-nums}
+.sub{color:var(--sub);font-size:14px}.bad{color:var(--bad)}.okc{color:var(--ok)}
+ul{list-style:none;margin:8px 0 0;padding:0;border-top:1px solid var(--line)}#work:before{content:"作業中";display:block;padding-top:8px;color:var(--sub);font-size:14px}li span{white-space:nowrap}li{display:flex;justify-content:space-between;padding:6px 0;font-variant-numeric:tabular-nums}
+.go{display:grid;gap:10px;margin-top:12px}.go button{min-height:60px;background:var(--go);color:var(--goi);border:0;font-size:18px;font-weight:700}
+.go button.alt{background:var(--card);color:var(--go);border:2px solid var(--go)}
+label{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:10px}
+input,select,textarea{border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px;min-height:44px}
+input[type=number]{width:96px}textarea{width:100%;min-height:72px;resize:vertical}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+summary:before{content:"＋";margin-right:8px}details[open] summary:before{content:"－"}
+#msg p{margin:0 0 10px}#msg div{display:flex;gap:10px}#msg button{flex:1}#yes{background:var(--go);color:var(--goi);border:0;font-weight:700}
+</style></head><body><main>
+<header><h1>リモコン</h1><button id="re">更新</button></header>
+<div id="setup" hidden><section><h2>最初の設定</h2><p>PC で出した設定リンクを、このスマホで開いてください。</p></section></div>
+<div id="app" hidden>
+<div class="seg" role="group" aria-label="実行先"><button data-d="home">家のPC</button><button data-d="vps">VPS</button></div>
+<section aria-live="polite"><div class="row"><b id="on"></b><span class="sub" id="at"></span></div>
+<div class="nums"><span><span data-l="a"></span> <b id="na"></b></span><span><span data-l="b"></span> <b id="nb"></b></span><span>期限切れ <b id="nlate"></b></span></div>
+<div class="sub" id="due"></div><ul id="work" hidden></ul></section>
+<section id="cmd" hidden aria-live="polite"><div class="row"><b id="cs"></b><button id="cx" hidden>取り消す</button></div><div class="sub" id="cm"></div></section>
+<section id="msg" hidden role="alertdialog" aria-labelledby="mt"><p id="mt"></p><div><button id="no">やめる</button><button id="yes">送る</button></div></section>
+<div class="go" id="go"><button data-k="a"></button><button data-k="b"></button><button data-k="s" class="alt"></button></div>
+<section id="sp" hidden><h2>まとめて始める設定</h2>
+<label>終わらせるまでの時間（分）<input id="min" type="number" inputmode="numeric" min="15" max="1440" value="120"></label>
+<label>同時に動かす数<input id="max" type="number" inputmode="numeric" min="1" max="6" value="3"></label>
+<div class="go"><button id="spgo">この設定で始める</button></div></section>
+<section><details><summary>細かい設定</summary>
+<label>件数<input id="n" type="number" inputmode="numeric" min="1" max="50" placeholder="設定どおり"></label>
+<label>作業中のもの<select id="ip"><option value="">PC の設定</option><option value="first">先にやる</option><option value="with">含む</option><option value="none">含めない</option></select></label>
+<p class="sub">空欄は、実行先の設定で始めます。</p></details>
+<label for="t" style="margin-bottom:6px">追加の指示</label><textarea id="t" maxlength="500"></textarea></section>
+<p class="sub" id="use"></p></div>
+</main><script src="app.js"></script></body></html>

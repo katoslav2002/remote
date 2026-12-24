@@ -1,0 +1,141 @@
+'use strict';
+(function () {
+  var $ = function (i) { return document.getElementById(i); }, NAME = { home: '家のPC', vps: 'VPS' }, KIND = { a: 'A', b: 'B', s: 'まとめて', w: '' };
+  var ls = { g: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, s: function (k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
+  // 設定リンク #s=<base64url {u,k}>。# から後ろはサーバーに送られない
+  var m = /^#s=([\w-]+)$/.exec(location.hash);
+  if (m) {
+    try {
+      var j = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')));
+      if (/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(j.u) && /^[a-z0-9]{20,}$/.test(j.k) && (!ls.g('cfg') || confirm('このリモコンの接続先を、開いたリンクの内容に変えますか？'))) ls.s('cfg', JSON.stringify(j));
+    } catch (e) { }
+    history.replaceState(null, '', location.pathname);
+  }
+  var cfg = null; try { cfg = JSON.parse(ls.g('cfg')); } catch (e) { }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { });
+  if (!cfg) { $('setup').hidden = false; $('re').hidden = true; return; }
+  $('app').hidden = false;
+  // ボタンの名前は設定リンクで受け取る（公開ファイルには書かない）
+  Object.keys(KIND).forEach(function (k) { var v = cfg.l && cfg.l[k]; if (typeof v === 'string') KIND[k] = v.slice(0, 12); });
+  document.querySelectorAll('[data-l]').forEach(function (e) { e.textContent = KIND[e.dataset.l]; });
+  document.querySelectorAll('[data-k]').forEach(function (e) { e.textContent = KIND[e.dataset.k] + (e.dataset.k === 's' ? '始める' : '開始'); });
+
+  var dev = ls.g('dev') === 'vps' ? 'vps' : 'home', data = null, when = 0, err = '', sending = false, timers = [], ask = null, unsent = null;
+  try { data = JSON.parse(ls.g('last')); when = +ls.g('when') || 0; } catch (e) { }
+  try { unsent = JSON.parse(ls.g('unsent')); } catch (e) { }   // 届いたか不明の指示は、画面を開き直しても忘れない
+  function keep(c) { unsent = c; ls.s('unsent', JSON.stringify(c)); }
+
+  function count(b) {
+    var d = new Date().toLocaleDateString('sv'), u; try { u = JSON.parse(ls.g('use')); } catch (e) { }
+    if (!u || u.d !== d) u = { d: d, n: 0, b: 0 };
+    u.n++; u.b += b; ls.s('use', JSON.stringify(u));
+  }
+  async function call(p) {
+    p.key = cfg.k;
+    var body = JSON.stringify(p), ac = new AbortController(), t = setTimeout(function () { ac.abort(); }, 25000);
+    try {
+      var r = await fetch(cfg.u, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: body, signal: ac.signal, credentials: 'omit' });
+      var s = await r.text(); count(new Blob([body, s]).size);
+      return JSON.parse(s);
+    } finally { clearTimeout(t); }
+  }
+  function take(r) { if (r && r.home) { data = r; when = Date.now(); ls.s('last', JSON.stringify(r)); ls.s('when', when); } }
+  // 更新できたら、届いたか不明だった指示がどうなったかを確定する
+  function settle() {
+    if (!unsent) return;
+    var c = data[unsent.d].c, hit = c && c.id === unsent.id; keep(null);
+    if (hit) { $('t').value = ''; follow(); } else err = '前の指示は届いていませんでした。もう一度ボタンを押してください。';
+  }
+  var ERR = { key: 'キーが無効です。PC で新しいリンクを出してください。', busy: '混み合っています。少し待って、もう一度押してください。', bad: '設定の値が正しくありません。', pending: '前の指示がまだ動いています。', late: 'もう受け取られているので、取り消せません。', gone: 'その指示はもうありません。' };
+  async function run(p) {
+    if (sending) return null;
+    sending = true; err = ''; draw();
+    var r = null;
+    try { r = await call(p); take(r); if (!r.ok) err = ERR[r.e] || '送れませんでした（' + r.e + '）'; else if (p.op === 'rs') settle(); }
+    catch (e) { err = p.op === 'rc' ? '通信できず、届いたか分かりません。「もう一度送る」を押しても二重には始まりません。' : '通信できませんでした。'; }
+    sending = false; draw(); return r;
+  }
+  function ago(s) { return s < 90 ? s + '秒前' : s < 5400 ? Math.round(s / 60) + '分前' : s < 172800 ? Math.round(s / 3600) + '時間前' : Math.round(s / 86400) + '日前'; }
+  function age(d) { var x = data && data[d]; return x && x.a != null ? x.a + Math.round((Date.now() - when) / 1000) : null; }
+  function live(d) { var a = age(d); return a != null && a < 180; }
+  function cage(c) { return c.a + Math.round((Date.now() - when) / 1000); }
+  function open(c) { return !!c && (c.s === 'w' || c.s === 't') && cage(c) < 1000; }   // 待ち 10 分＋結果待ち 6 分を過ぎたら、もう動いていない
+  function draw() {
+    var x = (data && data[dev]) || {}, st = x.st || {}, a = age(dev), c = x.c;
+    document.body.className = dev;
+    document.querySelectorAll('[data-d]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.d === dev); });
+    $('on').textContent = NAME[dev] + '：' + (!data ? '未確認' : live(dev) ? '応答あり' : a == null ? '未接続' : '応答なし'); $('on').className = live(dev) ? 'okc' : data ? 'bad' : '';
+    $('at').textContent = a == null ? '' : ago(a);
+    ['a', 'b', 'late'].forEach(function (k) { $('n' + k).textContent = st[k] == null ? '–' : st[k]; });
+    $('due').textContent = st.due ? '次の期限 ' + st.due : '';
+    var w = st.w || []; $('work').hidden = !w.length; $('work').textContent = '';
+    w.forEach(function (r) {
+      var li = document.createElement('li');
+      [r[0] + ' ' + (KIND[r[1]] || ''), (r[2] == null ? '' : r[2] + KIND.w + ' ') + (r[3] || '')].forEach(function (s) { var e = document.createElement('span'); e.textContent = s; li.append(e); });
+      $('work').append(li);
+    });
+    var S = { w: '受け取り待ち', t: '受け取りました。開始中です', ok: '開始しました', ng: '開始できませんでした', q: '開始したか分かりません', x: '10分以内に受け取られず、無効になりました', c: '取り消しました' };
+    var show = err || unsent || sending || (c && cage(c) < 7200);
+    $('cmd').hidden = !show;
+    $('cs').textContent = sending ? '通信中…' : err ? 'お知らせ' : c ? KIND[c.k] + '：' + S[c.s] : '';
+    $('cs').className = !sending && (err || (c && /ng|q|x/.test(c.s))) ? 'bad' : '';
+    $('cm').textContent = sending ? '' : err || (c ? (c.m || (c.s === 'q' ? 'PC の画面で確かめてください。' : '')) : '');
+    $('cx').hidden = sending || !(unsent || (c && c.s === 'w')); $('cx').textContent = unsent ? 'もう一度送る' : '取り消す';
+    var hold = sending || !!ask || !!unsent || open(c);
+    document.querySelectorAll('[data-k],#spgo').forEach(function (b) { b.disabled = hold; });
+    document.querySelectorAll('[data-d]').forEach(function (b) { b.disabled = sending || !!ask || !!unsent; });
+    $('re').disabled = $('yes').disabled = $('no').disabled = sending; $('t').disabled = sending || !!unsent;
+    var u; try { u = JSON.parse(ls.g('use')); } catch (e) { }
+    $('use').textContent = u ? '今日の通信 ' + u.n + ' 回、中身 ' + (u.b / 1024).toFixed(1) + ' KB' : '';
+  }
+  // 送った後だけ、4 回まで結果を見に行く。画面を閉じている間は通信しない
+  function follow() {
+    timers.forEach(clearTimeout);
+    timers = [30, 75, 130, 240].map(function (s) {
+      return setTimeout(function () {
+        var c = data && data[dev] && data[dev].c;
+        if (!document.hidden && !unsent && c && (c.s === 'w' || c.s === 't')) run({ op: 'rs' });
+      }, s * 1000);
+    });
+  }
+  function num(id, lo, hi) { var v = $(id).value.trim(); if (v === '') return null; v = Number(v); return Number.isInteger(v) && v >= lo && v <= hi ? v : NaN; }
+  function build(k) {
+    var b = new Uint8Array(10); crypto.getRandomValues(b);
+    var c = { id: Array.from(b, function (x) { return x.toString(16).padStart(2, '0'); }).join(''), d: dev, k: k };
+    if (k === 's') { c.min = num('min', 15, 1440); c.max = num('max', 1, 6); if (!c.min || !c.max) return null; }
+    else { var n = num('n', 1, 50); if (n !== n) return null; if (n) c.n = n; }
+    if ($('ip').value) c.ip = $('ip').value;
+    if ($('t').value.trim()) c.t = $('t').value.trim();
+    return c;
+  }
+  async function send(c) {
+    if (sending) return;
+    keep(c);                                         // 送る前に控える
+    var r = await run({ op: 'rc', c: c });
+    if (!r) { draw(); return; }
+    if (r.e !== 'busy') keep(null);
+    if (r.ok) { $('t').value = ''; $('sp').hidden = true; follow(); draw(); }   // 追加の指示は送るたびに空にする
+    else draw();
+  }
+  async function press(k) {
+    var c = build(k); if (!c) { err = ERR.bad; draw(); return; }
+    if (Date.now() - when > 60000) { var r = await run({ op: 'rs' }); if (!r || !r.ok) return; }
+    var cur = data[dev] && data[dev].c; if (open(cur)) return;
+    var other = dev === 'home' ? 'vps' : 'home', o = data[other] || {}, warn = [];
+    if (!live(dev)) warn.push(NAME[dev] + 'が応答していません。10分以内に動き出さなければ、指示は無効になります。');
+    if (live(other) && o.st && o.st.w && o.st.w.length) warn.push(NAME[other] + 'でも作業中です。');
+    if (open(o.c)) warn.push(NAME[other] + 'に送った指示がまだ残っています。両方で始まるおそれがあります。');
+    if (cur && cur.s === 'q' && cage(cur) < 7200) warn.push('前の指示は、開始したかどうか分かっていません。');
+    if (!warn.length) return send(c);
+    ask = c; $('mt').textContent = warn.join('') + '「' + KIND[k] + '」を' + NAME[dev] + 'に送りますか？'; $('msg').hidden = false; draw(); $('no').focus();
+  }
+  function close() { ask = null; $('msg').hidden = true; draw(); }
+  document.querySelectorAll('[data-d]').forEach(function (b) { b.onclick = function () { dev = b.dataset.d; ls.s('dev', dev); err = ''; draw(); }; });
+  document.querySelectorAll('[data-k]').forEach(function (b) { b.onclick = function () { if (b.dataset.k === 's') { $('sp').hidden = !$('sp').hidden; if (!$('sp').hidden) $('sp').scrollIntoView({ block: 'nearest' }); } else press(b.dataset.k); }; });
+  $('spgo').onclick = function () { press('s'); };
+  $('re').onclick = function () { run({ op: 'rs' }); };
+  $('no').onclick = close; $('yes').onclick = function () { var c = ask; close(); send(c); };
+  $('cx').onclick = function () { if (unsent) send(unsent); else { var c = data[dev].c; run({ op: 'rx', d: dev, id: c.id }); } };
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { draw(); if (Date.now() - when > 60000 && !ask) run({ op: 'rs' }); } });
+  draw(); if (unsent || Date.now() - when > 60000) run({ op: 'rs' });
+})();
