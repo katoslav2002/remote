@@ -18,6 +18,8 @@
   // ボタンの名前は設定リンクで受け取る（公開ファイルには書かない）
   Object.keys(KIND).forEach(function (k) { var v = cfg.l && cfg.l[k]; if (typeof v === 'string') KIND[k] = v.slice(0, 12); });
   document.querySelectorAll('[data-l]').forEach(function (e) { e.textContent = KIND[e.dataset.l]; });
+  document.querySelectorAll('[data-o]').forEach(function (e) { e.textContent = KIND[e.dataset.o] + 'だけ'; });
+  document.querySelectorAll('[data-m]').forEach(function (e) { e.textContent = KIND[e.dataset.m] + 'のモデル'; });
   document.querySelectorAll('[data-k]').forEach(function (e) { e.textContent = KIND[e.dataset.k] + (e.dataset.k === 's' ? '始める' : '開始'); });
 
   var dev = ls.g('dev') === 'vps' ? 'vps' : 'home', data = null, when = 0, err = '', sending = false, timers = [], ask = null, unsent = null;
@@ -44,9 +46,9 @@
   function settle() {
     if (!unsent) return;
     var c = data[unsent.d].c, hit = c && c.id === unsent.id; keep(null);
-    if (hit) { $('t').value = ''; follow(); } else err = '前の指示は届いていませんでした。もう一度ボタンを押してください。';
+    if (hit) { $('t').value = ''; reset(); follow(); } else err = '前の指示は届いていませんでした。もう一度ボタンを押してください。';
   }
-  var ERR = { key: 'キーが無効です。PC で新しいリンクを出してください。', busy: '混み合っています。少し待って、もう一度押してください。', bad: '設定の値が正しくありません。', pending: '前の指示がまだ動いています。', late: 'もう受け取られているので、取り消せません。', gone: 'その指示はもうありません。' };
+  var ERR = { key: 'キーが無効です。PC で新しいリンクを出してください。', busy: '混み合っています。少し待って、もう一度押してください。', bad: '設定の値が正しくありません。', pending: '前の指示がまだ動いています。', late: 'もう受け取られているので、取り消せません。', gone: 'その指示はもうありません。', ver: '実行先がまだ古い版なので、細かい設定つきでは送れません。設定を元に戻すと送れます。', old: '選んだものは、もう始められません。更新して、選び直してください。' };
   async function run(p) {
     if (sending) return null;
     sending = true; err = ''; draw();
@@ -84,6 +86,7 @@
     var hold = sending || !!ask || !!unsent || open(c);
     document.querySelectorAll('[data-k],#spgo').forEach(function (b) { b.disabled = hold; });
     document.querySelectorAll('[data-d]').forEach(function (b) { b.disabled = sending || !!ask || !!unsent; });
+    picks();
     $('re').disabled = $('yes').disabled = $('no').disabled = sending; $('t').disabled = sending || !!unsent;
     var u; try { u = JSON.parse(ls.g('use')); } catch (e) { }
     $('use').textContent = u ? '今日の通信 ' + u.n + ' 回、中身 ' + (u.b / 1024).toFixed(1) + ' KB' : '';
@@ -99,12 +102,41 @@
     });
   }
   function num(id, lo, hi) { var v = $(id).value.trim(); if (v === '') return null; v = Number(v); return Number.isInteger(v) && v >= lo && v <= hi ? v : NaN; }
-  function build(k) {
+  // 選んで始める：PC が知らせてきた、始められるタスクの一覧。種類（a・b）ごとに分け、選んだ順に送る
+  var sel = { a: [], b: [] }, seldev = dev, drawn = '';
+  function picks() {
+    var x = (data && data[dev]) || {}, list = (x.st && Array.isArray(x.st.o) ? x.st.o : []), old = age(dev);
+    if (seldev !== dev) { sel = { a: [], b: [] }; seldev = dev; }
+    ['a', 'b'].forEach(function (k) { sel[k] = sel[k].filter(function (id) { return list.some(function (r) { return r[0] === id && r[1] === k; }); }); });
+    $('pk').hidden = !list.length || old == null || old > 7200; if ($('pk').hidden) return;
+    $('pa').textContent = '一覧は ' + ago(old + (x.st.oa || 0) * 60) + 'のものです。' + (x.st.om ? 'ほかに ' + x.st.om + ' 件あります。' : '');
+    var key = JSON.stringify([dev, list, sel]); if (key !== drawn) {
+      drawn = key; $('pl').textContent = '';
+      ['a', 'b'].forEach(function (k) {
+        var rs = list.filter(function (r) { return r[1] === k; }); if (!rs.length) return;
+        var h = document.createElement('h2'); h.textContent = KIND[k]; $('pl').append(h);
+        rs.forEach(function (r) {
+          var l = document.createElement('label'), i = document.createElement('input'), s = document.createElement('span'), e = document.createElement('span'), at = sel[k].indexOf(r[0]);
+          i.type = 'checkbox'; i.checked = at >= 0; i.dataset.id = k + r[0]; s.textContent = r[0] + (at >= 0 && sel[k].length > 1 ? '（' + (at + 1) + '）' : ''); e.className = 'sub'; e.textContent = (r[2] == null ? '' : r[2] + KIND.w + ' ') + (r[3] || '');
+          i.onchange = function () { var p = sel[k].indexOf(r[0]); if (p >= 0) sel[k].splice(p, 1); else if (sel[k].length < 20) sel[k].push(r[0]); else { err = '一度に選べるのは 20 件までです。'; drawn = ''; } draw(); var n = $('pl').querySelector('[data-id="' + k + r[0] + '"]'); if (n) n.focus(); };
+          l.append(i, s, e); $('pl').append(l);
+        });
+        var g = document.createElement('div'), b = document.createElement('button'); g.className = 'go'; b.dataset.p = k; b.textContent = sel[k].length ? KIND[k] + '：選んだ ' + sel[k].length + ' 件を始める' : KIND[k] + '：始めるものを選んでください';
+        b.onclick = function () { press(k, sel[k].slice()); }; g.append(b); $('pl').append(g);
+      });
+    }
+    var hold = sending || !!ask || !!unsent || open(x.c);
+    $('pl').querySelectorAll('button').forEach(function (b) { b.disabled = hold || !sel[b.dataset.p].length; }); $('pl').querySelectorAll('input').forEach(function (i) { i.disabled = sending || !!ask || !!unsent; });
+  }
+  function build(k, ids) {
     var b = new Uint8Array(10); crypto.getRandomValues(b);
     var c = { id: Array.from(b, function (x) { return x.toString(16).padStart(2, '0'); }).join(''), d: dev, k: k };
+    if (ids) { c.ids = ids; if ($('t').value.trim()) c.t = $('t').value.trim(); return c; }
     if (k === 's') { c.min = num('min', 15, 1440); c.max = num('max', 1, 6); if (!c.min || !c.max) return null; }
-    else { var n = num('n', 1, 50); if (n !== n) return null; if (n) c.n = n; }
-    if ($('ip').value) c.ip = $('ip').value;
+    else { var n = num('n', 1, 50), h = num('h', 0, 10); if (n !== n || h !== h) return null; if (n) c.n = n; if (h !== null) c.h = h; }
+    if (k === 's') { if ($('w').value) c.w = $('w').value; c.ma = Number($('ma').value); c.mb = Number($('mb').value); }
+    (k === 's' ? ['ip'] : ['or', 'ip', 'rd', 'ov']).forEach(function (i) { if ($(i).value) c[i] = $(i).value; });
+    if (c.ip === 'none' && c.rd === 'none') return null;
     if ($('t').value.trim()) c.t = $('t').value.trim();
     return c;
   }
@@ -114,12 +146,19 @@
     var r = await run({ op: 'rc', c: c });
     if (!r) { draw(); return; }
     if (r.e !== 'busy') keep(null);
-    if (r.ok) { $('t').value = ''; $('sp').hidden = true; follow(); draw(); }   // 追加の指示は送るたびに空にする
+    if (r.ok) { if (c.ids) sel = { a: [], b: [] }; $('t').value = ''; if (!c.ids) reset(); $('sp').hidden = true; follow(); draw(); }   // 追加の指示は送るたびに空にする
     else draw();
   }
-  async function press(k) {
-    var c = build(k); if (!c) { err = ERR.bad; draw(); return; }
+  // 細かい設定：変えてあるものがあれば、閉じていても見出しで分かる。送ると元に戻す
+  var FINE = ['n', 'or', 'ip', 'rd', 'ov', 'h'];
+  function fine() { var k = FINE.filter(function (i) { return $(i).value.trim() !== ''; }).length; $('dsum').textContent = '細かい設定' + (k ? '（' + k + ' 件変更中）' : ''); }
+  function reset() { FINE.forEach(function (i) { $(i).value = ''; }); $('w').value = ''; fine(); }
+  FINE.forEach(function (i) { $(i).oninput = $(i).onchange = fine; }); $('rst').onclick = reset; fine();
+  async function press(k, ids) {
+    var c = build(k, ids); if (!c) { err = ERR.bad; draw(); return; }
     if (Date.now() - when > 60000) { var r = await run({ op: 'rs' }); if (!r || !r.ok) return; }
+    // 相手（PC と中継）が細かい設定を知らない版のときは、設定が黙って捨てられるので、送らない
+    var ver = data[dev] && data[dev].st && data[dev].st.v, plain = k === 's' && !c.w && c.ma === 1 && c.mb === 2; if (!(ver >= 2)) { if (plain) { delete c.ma; delete c.mb; } else if (['or', 'rd', 'ov', 'h', 'w', 'ma', 'mb'].some(function (i) { return c[i] != null; })) { err = ERR.ver; draw(); return; } }
     var cur = data[dev] && data[dev].c; if (open(cur)) return;
     var other = dev === 'home' ? 'vps' : 'home', o = data[other] || {}, warn = [];
     if (!live(dev)) warn.push(NAME[dev] + 'が応答していません。10分以内に動き出さなければ、指示は無効になります。');
@@ -127,7 +166,7 @@
     if (open(o.c)) warn.push(NAME[other] + 'に送った指示がまだ残っています。両方で始まるおそれがあります。');
     if (cur && cur.s === 'q' && cage(cur) < 7200) warn.push('前の指示は、開始したかどうか分かっていません。');
     if (!warn.length) return send(c);
-    ask = c; $('mt').textContent = warn.join('') + '「' + KIND[k] + '」を' + NAME[dev] + 'に送りますか？'; $('msg').hidden = false; draw(); $('no').focus();
+    ask = c; $('mt').textContent = warn.join('') + '「' + KIND[k] + (ids ? '（選んだ ' + ids.length + ' 件）' : '') + '」を' + NAME[dev] + 'に送りますか？'; $('msg').hidden = false; draw(); $('no').focus();
   }
   function close() { ask = null; $('msg').hidden = true; draw(); }
   document.querySelectorAll('[data-d]').forEach(function (b) { b.onclick = function () { dev = b.dataset.d; ls.s('dev', dev); err = ''; draw(); }; });

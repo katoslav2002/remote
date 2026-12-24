@@ -31,6 +31,7 @@ input,select,textarea{border:1px solid var(--line);border-radius:8px;background:
 input[type=number]{width:96px}textarea{width:100%;min-height:72px;resize:vertical}
 summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
 summary:before{content:"＋";margin-right:8px}details[open] summary:before{content:"－"}
+#pl label{justify-content:flex-start;margin:0;min-height:48px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}#pl input{min-height:0;width:22px;height:22px;flex:none}#pl label span:last-child{margin-left:auto;text-align:right}#pl h2{margin:14px 0 6px}#pl .go{margin:8px 0 4px}
 #msg p{margin:0 0 10px}#msg div{display:flex;gap:10px}#msg button{flex:1}#yes{background:var(--go);color:var(--goi);border:0;font-weight:700}
 </style></head><body><main>
 <header><h1>リモコン</h1><button id="re">更新</button></header>
@@ -43,14 +44,23 @@ summary:before{content:"＋";margin-right:8px}details[open] summary:before{conte
 <section id="cmd" hidden aria-live="polite"><div class="row"><b id="cs"></b><button id="cx" hidden>取り消す</button></div><div class="sub" id="cm"></div></section>
 <section id="msg" hidden role="alertdialog" aria-labelledby="mt"><p id="mt"></p><div><button id="no">やめる</button><button id="yes">送る</button></div></section>
 <div class="go" id="go"><button data-k="a"></button><button data-k="b"></button><button data-k="s" class="alt"></button></div>
+<section id="pk" hidden><details id="pd"><summary>選んで始める</summary><p class="sub" id="pa"></p><div id="pl"></div></details></section>
 <section id="sp" hidden><h2>まとめて始める設定</h2>
 <label>終わらせるまでの時間（分）<input id="min" type="number" inputmode="numeric" min="15" max="1440" value="120"></label>
+<label>対象<select id="w"><option value="">両方</option><option value="a" data-o="a"></option><option value="b" data-o="b"></option></select></label>
+<label><span data-m="a"></span><select id="ma"><option value="1">速い</option><option value="2">高性能</option></select></label>
+<label><span data-m="b"></span><select id="mb"><option value="2">高性能</option><option value="1">速い</option></select></label>
 <label>同時に動かす数<input id="max" type="number" inputmode="numeric" min="1" max="6" value="3"></label>
 <div class="go"><button id="spgo">この設定で始める</button></div></section>
-<section><details><summary>細かい設定</summary>
+<section><details><summary id="dsum">細かい設定</summary>
 <label>件数<input id="n" type="number" inputmode="numeric" min="1" max="50" placeholder="設定どおり"></label>
+<label>順番<select id="or"><option value="">PC の設定</option><option value="due">期限の早い順</option><option value="small">小さい順</option><option value="big">大きい順</option></select></label>
 <label>作業中のもの<select id="ip"><option value="">PC の設定</option><option value="first">先にやる</option><option value="with">含む</option><option value="none">含めない</option></select></label>
-<p class="sub">空欄は、実行先の設定で始めます。</p></details>
+<label>まだ始めていないもの<select id="rd"><option value="">PC の設定</option><option value="first">先にやる</option><option value="with">含む</option><option value="none">含めない</option></select></label>
+<label>期限切れ<select id="ov"><option value="">PC の設定</option><option value="first">先にやる</option><option value="with">含む</option><option value="none">含めない</option></select></label>
+<label>引き継ぐまでの件数<input id="h" type="number" inputmode="numeric" min="0" max="10" placeholder="設定どおり"></label>
+<p class="sub">空欄と「PC の設定」は、実行先の設定で始めます。ここで選んだ内容は、次に送る 1 回だけに効き、送ると元に戻ります。引き継ぐまでの件数は 0 でオフ。件数を入れたときは引き継ぎません。まとめて始めるときに効くのは「作業中のもの」だけです。</p>
+<button id="rst">選んだ内容を元に戻す</button></details>
 <label for="t" style="margin-bottom:6px">追加の指示</label><textarea id="t" maxlength="500"></textarea></section>
 <p class="sub" id="use"></p></div>
 </main><script src="app.js"></script></body></html>
