@@ -1,6 +1,6 @@
 'use strict';
 (function () {
-  var $ = function (i) { return document.getElementById(i); }, NAME = { home: '家のPC', vps: 'VPS' }, KIND = { a: 'A', b: 'B', s: 'まとめて', w: '' };
+  var $ = function (i) { return document.getElementById(i); }, NAME = { home: '家のPC', vps: 'VPS' }, KIND = { a: 'A', b: 'B', s: 'まとめて', w: '' }, NM = function (k) { return k === 'x' ? 'まとめて始めた作業を止める' : k === 'h' ? KIND.b + 'の保留を外す' : KIND[k]; };
   var ls = { g: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, s: function (k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
   // 設定リンク #s=<base64url {u,k}>。# から後ろはサーバーに送られない
   var m = /^#s=([\w-]+)$/.exec(location.hash);
@@ -20,6 +20,7 @@
   document.querySelectorAll('[data-l]').forEach(function (e) { e.textContent = KIND[e.dataset.l]; });
   document.querySelectorAll('[data-o]').forEach(function (e) { e.textContent = KIND[e.dataset.o] + 'だけ'; });
   document.querySelectorAll('[data-m]').forEach(function (e) { e.textContent = KIND[e.dataset.m] + 'のモデル'; });
+  document.querySelectorAll('[data-c]').forEach(function (e) { e.textContent = KIND[e.dataset.c] + 'の件数'; });
   document.querySelectorAll('[data-k]').forEach(function (e) { e.textContent = KIND[e.dataset.k] + (e.dataset.k === 's' ? '始める' : '開始'); });
 
   var dev = ls.g('dev') === 'vps' ? 'vps' : 'home', data = null, when = 0, err = '', sending = false, timers = [], ask = null, unsent = null;
@@ -46,9 +47,9 @@
   function settle() {
     if (!unsent) return;
     var c = data[unsent.d].c, hit = c && c.id === unsent.id; keep(null);
-    if (hit) { $('t').value = ''; reset(); follow(); } else err = '前の指示は届いていませんでした。もう一度ボタンを押してください。';
+    if (hit) { if (c.k !== 'x' && c.k !== 'h') { $('t').value = ''; reset(); } follow(); } else err = '前の指示は届いていませんでした。もう一度ボタンを押してください。';
   }
-  var ERR = { key: 'キーが無効です。PC で新しいリンクを出してください。', busy: '混み合っています。少し待って、もう一度押してください。', bad: '設定の値が正しくありません。', pending: '前の指示がまだ動いています。', late: 'もう受け取られているので、取り消せません。', gone: 'その指示はもうありません。', ver: '実行先がまだ古い版なので、細かい設定つきでは送れません。設定を元に戻すと送れます。', old: '選んだものは、もう始められません。更新して、選び直してください。' };
+  var ERR = { key: 'キーが無効です。PC で新しいリンクを出してください。', busy: '混み合っています。少し待って、もう一度押してください。', bad: '設定の値が正しくありません。', pending: '前の指示がまだ動いています。', late: 'もう受け取られているので、取り消せません。', gone: 'その指示はもうありません。', ver: '実行先がまだ古い版なので、細かい設定つきでは送れません。設定を元に戻すと送れます。', chg: '様子が変わっています。更新して、見直してください。', old: '選んだものは、もう始められません。更新して、選び直してください。' };
   async function run(p) {
     if (sending) return null;
     sending = true; err = ''; draw();
@@ -77,16 +78,17 @@
       $('work').append(li);
     });
     var S = { w: '受け取り待ち', t: '受け取りました。開始中です', ok: '開始しました', ng: '開始できませんでした', q: '開始したか分かりません', x: '10分以内に受け取られず、無効になりました', c: '取り消しました' };
+    if (c && (c.k === 'x' || c.k === 'h')) { S.t = '受け取りました'; S.ok = '済みました'; S.ng = 'できませんでした'; S.q = 'できたか分かりません'; }
     var show = err || unsent || sending || (c && cage(c) < 7200);
     $('cmd').hidden = !show;
-    $('cs').textContent = sending ? '通信中…' : err ? 'お知らせ' : c ? KIND[c.k] + '：' + S[c.s] : '';
+    $('cs').textContent = sending ? '通信中…' : err ? 'お知らせ' : c ? NM(c.k) + '：' + S[c.s] : '';
     $('cs').className = !sending && (err || (c && /ng|q|x/.test(c.s))) ? 'bad' : '';
     $('cm').textContent = sending ? '' : err || (c ? (c.m || (c.s === 'q' ? 'PC の画面で確かめてください。' : '')) : '');
     $('cx').hidden = sending || !(unsent || (c && c.s === 'w')); $('cx').textContent = unsent ? 'もう一度送る' : '取り消す';
     var hold = sending || !!ask || !!unsent || open(c);
     document.querySelectorAll('[data-k],#spgo').forEach(function (b) { b.disabled = hold; });
     document.querySelectorAll('[data-d]').forEach(function (b) { b.disabled = sending || !!ask || !!unsent; });
-    picks();
+    picks(); extra(hold);
     $('re').disabled = $('yes').disabled = $('no').disabled = sending; $('t').disabled = sending || !!unsent;
     var u; try { u = JSON.parse(ls.g('use')); } catch (e) { }
     $('use').textContent = u ? '今日の通信 ' + u.n + ' 回、中身 ' + (u.b / 1024).toFixed(1) + ' KB' : '';
@@ -101,7 +103,7 @@
       }, s * 1000);
     });
   }
-  function num(id, lo, hi) { var v = $(id).value.trim(); if (v === '') return null; v = Number(v); return Number.isInteger(v) && v >= lo && v <= hi ? v : NaN; }
+  function num(id, lo, hi) { var v = $(id).value.trim(); if ($(id).validity && $(id).validity.badInput) return NaN; if (v === '') return null; v = Number(v); return Number.isInteger(v) && v >= lo && v <= hi ? v : NaN; }
   // 選んで始める：PC が知らせてきた、始められるタスクの一覧。種類（a・b）ごとに分け、選んだ順に送る
   var sel = { a: [], b: [] }, seldev = dev, drawn = '';
   function picks() {
@@ -128,13 +130,32 @@
     var hold = sending || !!ask || !!unsent || open(x.c);
     $('pl').querySelectorAll('button').forEach(function (b) { b.disabled = hold || !sel[b.dataset.p].length; }); $('pl').querySelectorAll('input').forEach(function (i) { i.disabled = sending || !!ask || !!unsent; });
   }
+  // 止める・外す：PC が知らせてきたものだけを出す。いつも、もう一度確かめてから送る
+  var drawnX = '';
+  function extra(hold) {
+    var x = (data && data[dev]) || {}, st = x.st || {}, old = age(dev), hd = Array.isArray(st.hd) ? st.hd : [], sx = Array.isArray(st.sx) ? st.sx : null, did = x.c && x.c.s === 'ok' ? doneOf(x.c.id) : null;
+    if (did) { hd = hd.filter(function (r) { return !(did.k === 'h' && r[0] === did.ids[0] && r[3] === did.at); }); if (sx && did.k === 'x' && did.r === sx[0]) sx = null; }   // 済んだものは、PC の様子が新しくなるまでの間も出さない
+    var on = old != null && old < 7200 && (sx || hd.length);
+    $('st').hidden = !on; if (!on) { drawnX = ''; return; }
+    var key = JSON.stringify([dev, sx, hd]); if (key !== drawnX) {
+      drawnX = key; $('sl').textContent = '';
+      var add = function (txt, name, go) { var d = document.createElement('div'), p = document.createElement('p'), b = document.createElement('button'); p.textContent = txt; b.textContent = name; b.onclick = go; d.append(p, b); $('sl').append(d); };
+      hd.forEach(function (r) { add(r[0] + ' ' + KIND.b + (r[1] == null ? '' : '（' + r[1] + KIND.w + '）') + 'は、メールの件で保留中です（' + r[2] + ' から）。', KIND.b + 'を進めてよい', function () { ask2({ k: 'h', ids: [r[0]], at: r[3] }, r[0] + ' のメールの内容を確かめましたか？ 進めてよければ「送る」を押してください。'); }); });
+      if (sx) add('まとめて始めた作業が動いています' + (sx[1] ? '（始めた数 ' + sx[1] + '）' : '') + '。', '止める', function () { ask2({ k: 'x', r: sx[0] }, 'これから始める分を止めます。もう始まっているものは、自分の分を続けます。止めますか？'); });
+    }
+    $('sl').querySelectorAll('button').forEach(function (b) { b.disabled = hold; });
+  }
+  var ctl = null; try { ctl = JSON.parse(ls.g('ctl')); } catch (e) { }
+  function doneOf(id) { return ctl && ctl.id === id ? ctl : null; }
+  function rid() { var b = new Uint8Array(10); crypto.getRandomValues(b); return Array.from(b, function (x) { return x.toString(16).padStart(2, '0'); }).join(''); }
+  function ask2(o, txt) { if (sending || ask || unsent) return; o.id = rid(); o.d = dev; ask = o; $('mt').textContent = (live(dev) ? '' : NAME[dev] + 'が応答していません。10分以内に動き出さなければ、指示は無効になります。') + txt; $('msg').hidden = false; draw(); $('msg').scrollIntoView({ block: 'nearest' }); $('no').focus(); }
   function build(k, ids) {
     var b = new Uint8Array(10); crypto.getRandomValues(b);
     var c = { id: Array.from(b, function (x) { return x.toString(16).padStart(2, '0'); }).join(''), d: dev, k: k };
     if (ids) { c.ids = ids; if ($('t').value.trim()) c.t = $('t').value.trim(); return c; }
     if (k === 's') { c.min = num('min', 15, 1440); c.max = num('max', 1, 6); if (!c.min || !c.max) return null; }
-    else { var n = num('n', 1, 50), h = num('h', 0, 10); if (n !== n || h !== h) return null; if (n) c.n = n; if (h !== null) c.h = h; }
-    if (k === 's') { if ($('w').value) c.w = $('w').value; c.ma = Number($('ma').value); c.mb = Number($('mb').value); }
+    else { var n = num(k === 'a' ? 'ca' : 'cb', 1, 50), h = num('h', 0, 10); if (n !== n || h !== h) return null; if (n) c.n = n; if (h !== null) c.h = h; }
+    if (k === 's') { if ($('w').value) c.w = $('w').value; var ta = c.w === 'b' ? null : num('ta', 1, 50), tb = c.w === 'a' ? null : num('tb', 1, 50); if (ta !== ta || tb !== tb) return null; if (ta) c.na = ta; if (tb) c.nb = tb; c.ma = Number($('ma').value); c.mb = Number($('mb').value); }
     (k === 's' ? ['ip'] : ['or', 'ip', 'rd', 'ov']).forEach(function (i) { if ($(i).value) c[i] = $(i).value; });
     if (c.ip === 'none' && c.rd === 'none') return null;
     if ($('t').value.trim()) c.t = $('t').value.trim();
@@ -142,23 +163,27 @@
   }
   async function send(c) {
     if (sending) return;
+    if (c.k === 'x' || c.k === 'h') { ctl = c; ls.s('ctl', JSON.stringify(c)); }
     keep(c);                                         // 送る前に控える
     var r = await run({ op: 'rc', c: c });
     if (!r) { draw(); return; }
     if (r.e !== 'busy') keep(null);
-    if (r.ok) { if (c.ids) sel = { a: [], b: [] }; $('t').value = ''; if (!c.ids) reset(); $('sp').hidden = true; follow(); draw(); }   // 追加の指示は送るたびに空にする
+    if (r.ok && (c.k === 'x' || c.k === 'h')) { follow(); draw(); }
+    else if (r.ok) { if (c.ids) sel = { a: [], b: [] }; $('t').value = ''; if (!c.ids) reset(); $('sp').hidden = true; follow(); draw(); }   // 追加の指示は送るたびに空にする
     else draw();
   }
   // 細かい設定：変えてあるものがあれば、閉じていても見出しで分かる。送ると元に戻す
-  var FINE = ['n', 'or', 'ip', 'rd', 'ov', 'h'];
+  var FINE = ['or', 'ip', 'rd', 'ov', 'h'];
   function fine() { var k = FINE.filter(function (i) { return $(i).value.trim() !== ''; }).length; $('dsum').textContent = '細かい設定' + (k ? '（' + k + ' 件変更中）' : ''); }
-  function reset() { FINE.forEach(function (i) { $(i).value = ''; }); $('w').value = ''; fine(); }
+  function reset() { FINE.forEach(function (i) { $(i).value = ''; }); ['ca', 'cb', 'ta', 'tb'].forEach(function (i) { $(i).value = ''; }); $('w').value = ''; lims(); fine(); }
+  function lims() { $('ta').disabled = $('w').value === 'b'; $('tb').disabled = $('w').value === 'a'; }
+  $('w').onchange = lims;
   FINE.forEach(function (i) { $(i).oninput = $(i).onchange = fine; }); $('rst').onclick = reset; fine();
   async function press(k, ids) {
     var c = build(k, ids); if (!c) { err = ERR.bad; draw(); return; }
     if (Date.now() - when > 60000) { var r = await run({ op: 'rs' }); if (!r || !r.ok) return; }
     // 相手（PC と中継）が細かい設定を知らない版のときは、設定が黙って捨てられるので、送らない
-    var ver = data[dev] && data[dev].st && data[dev].st.v, plain = k === 's' && !c.w && c.ma === 1 && c.mb === 2; if (!(ver >= 2)) { if (plain) { delete c.ma; delete c.mb; } else if (['or', 'rd', 'ov', 'h', 'w', 'ma', 'mb'].some(function (i) { return c[i] != null; })) { err = ERR.ver; draw(); return; } }
+    var ver = data[dev] && data[dev].st && data[dev].st.v, plain = k === 's' && !c.w && !c.na && !c.nb && c.ma === 1 && c.mb === 2; if ((c.na || c.nb) && !(ver >= 3 && Array.isArray(data[dev].st.hd))) { err = ERR.ver; draw(); return; } if (!(ver >= 2)) { if (plain) { delete c.ma; delete c.mb; } else if (['or', 'rd', 'ov', 'h', 'w', 'ma', 'mb'].some(function (i) { return c[i] != null; })) { err = ERR.ver; draw(); return; } }
     var cur = data[dev] && data[dev].c; if (open(cur)) return;
     var other = dev === 'home' ? 'vps' : 'home', o = data[other] || {}, warn = [];
     if (!live(dev)) warn.push(NAME[dev] + 'が応答していません。10分以内に動き出さなければ、指示は無効になります。');
