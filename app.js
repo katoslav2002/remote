@@ -115,7 +115,12 @@
     var did = x.c && x.c.s === 'ok' ? doneOf(x.c.id) : null, hd = arr(st.hd).filter(function (r) { return !(did && did.k === 'h' && r[0] === did.ids[0] && r[3] === did.at); });
     var rows = arr(st.w).map(function (r) { return [r[0], r[1], r[2], r[3], 'w']; }).concat(arr(st.nx), hd.map(function (r) { return [r[0], 'b', r[1], '', 'k']; }), list.map(function (r) { return [r[0], r[1], r[2], r[3], r[4] || '', 1]; }));
     rows = rows.map(function (r, i) { return { r: r, d: dueN(r[3]), i: i }; }).sort(function (p, q) { return (p.d === q.d ? 0 : p.d < q.d ? -1 : 1) || p.i - q.i; });
-    $('pk').hidden = !rows.length || !fresh; if ($('pk').hidden) { drawn = ''; return; }
+    $('pk').hidden = !fresh; if ($('pf')) $('pf').hidden = !list.length; if (!fresh) { drawn = ''; return; }
+    if (!rows.length) {   // 0 件と「PC が読めていない」を分ける。0 件と出すのは、PC が新しい一覧を全部読めていて、件数も 0 のときだけ
+      var known = Array.isArray(st.o) && st.oa != null && old + st.oa * 60 <= 7200 && st.a != null && st.b != null, left = Math.max((st.a || 0) + (st.b || 0), st.om || 0); drawn = ''; $('pl').textContent = '';
+      $('ph').textContent = !known ? '終わっていないタスク（不明）' : left ? '終わっていないタスク（' + left + '）' : '残っているタスクはありません（0 件）';
+      $('pa').textContent = !known ? 'PC が新しい一覧を読めていないので、残りの数は分かりません。' : '一覧は ' + ago(old + st.oa * 60) + 'のものです。' + (left ? '番号はまだ届いていません。' : ''); return;
+    }
     $('ph').textContent = '終わっていないタスク（' + (rows.length + (st.om || 0)) + '）';
     $('pa').textContent = Array.isArray(st.o) && st.oa != null ? '一覧は ' + ago(old + (st.oa || 0) * 60) + 'のものです。' + (st.om ? 'ほかに ' + st.om + ' 件あります。' : '') : '作業中のものだけです（PC が新しい一覧を読めていません）。';
     var now = Date.now(), key = JSON.stringify([dev, rows.map(function (o) { return [o.r, o.d < now]; }), sel, all]); if (key !== drawn) {
