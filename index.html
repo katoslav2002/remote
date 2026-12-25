@@ -32,7 +32,7 @@ input,select,textarea{border:1px solid var(--line);border-radius:8px;background:
 input[type=number]{width:96px}textarea{width:100%;min-height:72px;resize:vertical}
 summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
 summary:before{content:"＋";margin-right:8px}details[open] summary:before{content:"－"}
-#pl label{justify-content:flex-start;margin:0;min-height:48px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}#pl input{min-height:0;width:22px;height:22px;flex:none}#pl label span:last-child{margin-left:auto;text-align:right}#pl h2{margin:14px 0 6px}#pl .go{margin:8px 0 4px}
+.tk{display:flex;align-items:center;gap:10px;justify-content:flex-start;margin:0;min-height:48px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}.tk input{min-height:0;width:22px;height:22px;flex:none}.nb{width:22px;flex:none}.tk>span:last-child{margin-left:auto;text-align:right;font-size:14px;line-height:1.35;white-space:nowrap}.tk input,.nb{margin:0}.tg{display:inline-block;padding:0 6px;border-radius:6px;font-size:12px;border:1px solid var(--line);color:var(--sub);white-space:nowrap}.tg.w{color:var(--ok);border-color:var(--ok)}.tg.u,.tg.k,.tg.m{color:var(--bad);border-color:var(--bad)}.mo{width:100%;margin-top:8px}#pl .go{margin:10px 0 4px}#pa{margin:0 0 4px}
 #sl div{border-top:1px solid var(--line);padding:10px 0}#sl p{margin:0 0 8px}#sl button{width:100%;font-weight:600}
 #msg p{margin:0 0 10px}#msg div{display:flex;gap:10px}#msg button{flex:1}#yes{background:var(--go);color:var(--goi);border:0;font-weight:700}
 </style></head><body><main>
@@ -45,9 +45,9 @@ summary:before{content:"＋";margin-right:8px}details[open] summary:before{conte
 <div class="sub" id="due"></div><ul id="work" hidden></ul></section>
 <section id="cmd" hidden aria-live="polite"><div class="row"><b id="cs"></b><button id="cx" hidden>取り消す</button></div><div class="sub" id="cm"></div></section>
 <section id="msg" hidden role="alertdialog" aria-labelledby="mt"><p id="mt"></p><div><button id="no">やめる</button><button id="yes">送る</button></div></section>
+<section id="pk" hidden><details id="pd" open><summary id="ph"></summary><p class="sub" id="pa"></p><div id="pl"></div><p class="sub">印を付けると、選んだものだけ始められます。</p></details></section>
 <div class="go" id="go"><div class="gr"><button data-k="a"></button><label>件数<input id="ca" type="number" inputmode="numeric" min="1" max="50" placeholder="全部"></label></div><div class="gr"><button data-k="b"></button><label>件数<input id="cb" type="number" inputmode="numeric" min="1" max="50" placeholder="全部"></label></div><button data-k="s" class="alt"></button></div>
 <section id="st" hidden><h2>止まっているもの・動いているもの</h2><div id="sl"></div></section>
-<section id="pk" hidden><details id="pd"><summary>選んで始める</summary><p class="sub" id="pa"></p><div id="pl"></div></details></section>
 <section id="sp" hidden><h2>まとめて始める設定</h2>
 <label>終わらせるまでの時間（分）<input id="min" type="number" inputmode="numeric" min="15" max="1440" value="120"></label>
 <label>対象<select id="w"><option value="">両方</option><option value="a" data-o="a"></option><option value="b" data-o="b"></option></select></label>

@@ -71,7 +71,7 @@
     $('at').textContent = a == null ? '' : ago(a);
     ['a', 'b', 'late'].forEach(function (k) { $('n' + k).textContent = st[k] == null ? '–' : st[k]; });
     $('due').textContent = st.due ? '次の期限 ' + st.due : '';
-    var w = st.w || []; $('work').hidden = !w.length; $('work').textContent = '';
+    var w = a != null && a <= 7200 ? [] : st.w || []; $('work').hidden = !w.length; $('work').textContent = '';
     w.forEach(function (r) {
       var li = document.createElement('li');
       [r[0] + ' ' + (KIND[r[1]] || ''), (r[2] == null ? '' : r[2] + KIND.w + ' ') + (r[3] || '')].forEach(function (s) { var e = document.createElement('span'); e.textContent = s; li.append(e); });
@@ -104,31 +104,43 @@
     });
   }
   function num(id, lo, hi) { var v = $(id).value.trim(); if ($(id).validity && $(id).validity.badInput) return NaN; if (v === '') return null; v = Number(v); return Number.isInteger(v) && v >= lo && v <= hi ? v : NaN; }
-  // 選んで始める：PC が知らせてきた、始められるタスクの一覧。種類（a・b）ごとに分け、選んだ順に送る
-  var sel = { a: [], b: [] }, seldev = dev, drawn = '';
+  // 終わっていないタスク：作業中・保留中・確認待ち・まだ始めていないものを 1 つの一覧に。まだのものは、選んで始められる（種類 a・b ごとに、選んだ順に送る）
+  var sel = { a: [], b: [] }, seldev = dev, drawn = '', all = false, TOP = 8;
+  var STATE = { w: '作業中', h: 'まもなく開始', u: '確認待ち', m: '止めてあります', k: '保留中', p: '途中', r: '差し戻し' };
+  function dueN(s) { var m = /^(\d\d)\/(\d\d) (\d\d):(\d\d)$/.exec(s || ''); if (!m) return Infinity; var n = new Date(), y = n.getFullYear(), d = new Date(y, m[1] - 1, +m[2], +m[3], +m[4]); if (d - n > 183 * 864e5) d.setFullYear(y - 1); else if (n - d > 183 * 864e5) d.setFullYear(y + 1); return +d; }   // 年は付いてこない：近い方の年とみる
   function picks() {
-    var x = (data && data[dev]) || {}, list = (x.st && Array.isArray(x.st.o) ? x.st.o : []), old = age(dev);
-    if (seldev !== dev) { sel = { a: [], b: [] }; seldev = dev; }
+    var x = (data && data[dev]) || {}, st = x.st || {}, arr = function (v) { return Array.isArray(v) ? v : []; }, list = arr(st.o), old = age(dev), fresh = old != null && old <= 7200;
+    if (seldev !== dev) { sel = { a: [], b: [] }; seldev = dev; all = false; }
     ['a', 'b'].forEach(function (k) { sel[k] = sel[k].filter(function (id) { return list.some(function (r) { return r[0] === id && r[1] === k; }); }); });
-    $('pk').hidden = !list.length || old == null || old > 7200; if ($('pk').hidden) return;
-    $('pa').textContent = '一覧は ' + ago(old + (x.st.oa || 0) * 60) + 'のものです。' + (x.st.om ? 'ほかに ' + x.st.om + ' 件あります。' : '');
-    var key = JSON.stringify([dev, list, sel]); if (key !== drawn) {
+    var did = x.c && x.c.s === 'ok' ? doneOf(x.c.id) : null, hd = arr(st.hd).filter(function (r) { return !(did && did.k === 'h' && r[0] === did.ids[0] && r[3] === did.at); });
+    var rows = arr(st.w).map(function (r) { return [r[0], r[1], r[2], r[3], 'w']; }).concat(arr(st.nx), hd.map(function (r) { return [r[0], 'b', r[1], '', 'k']; }), list.map(function (r) { return [r[0], r[1], r[2], r[3], r[4] || '', 1]; }));
+    rows = rows.map(function (r, i) { return { r: r, d: dueN(r[3]), i: i }; }).sort(function (p, q) { return (p.d === q.d ? 0 : p.d < q.d ? -1 : 1) || p.i - q.i; });
+    $('pk').hidden = !rows.length || !fresh; if ($('pk').hidden) { drawn = ''; return; }
+    $('ph').textContent = '終わっていないタスク（' + (rows.length + (st.om || 0)) + '）';
+    $('pa').textContent = Array.isArray(st.o) && st.oa != null ? '一覧は ' + ago(old + (st.oa || 0) * 60) + 'のものです。' + (st.om ? 'ほかに ' + st.om + ' 件あります。' : '') : '作業中のものだけです（PC が新しい一覧を読めていません）。';
+    var now = Date.now(), key = JSON.stringify([dev, rows.map(function (o) { return [o.r, o.d < now]; }), sel, all]); if (key !== drawn) {
       drawn = key; $('pl').textContent = '';
-      ['a', 'b'].forEach(function (k) {
-        var rs = list.filter(function (r) { return r[1] === k; }); if (!rs.length) return;
-        var h = document.createElement('h2'); h.textContent = KIND[k]; $('pl').append(h);
-        rs.forEach(function (r) {
-          var l = document.createElement('label'), i = document.createElement('input'), s = document.createElement('span'), e = document.createElement('span'), at = sel[k].indexOf(r[0]);
-          i.type = 'checkbox'; i.checked = at >= 0; i.dataset.id = k + r[0]; s.textContent = r[0] + (at >= 0 && sel[k].length > 1 ? '（' + (at + 1) + '）' : ''); e.className = 'sub'; e.textContent = (r[2] == null ? '' : r[2] + KIND.w + ' ') + (r[3] || '');
+      var show = all || rows.length <= TOP + 2 ? rows : rows.filter(function (o, i) { return i < TOP || (o.r[5] && sel[o.r[1]].indexOf(o.r[0]) >= 0); });
+      show.forEach(function (o) {
+        var r = o.r, k = r[1], pick = !!r[5], l = document.createElement(pick ? 'label' : 'div'), s = document.createElement('span'), e = document.createElement('span'), at = pick ? sel[k].indexOf(r[0]) : -1, late = o.d < now;
+        l.className = 'tk';
+        if (pick) {
+          var i = document.createElement('input'); i.type = 'checkbox'; i.checked = at >= 0; i.dataset.id = k + r[0];
           i.onchange = function () { var p = sel[k].indexOf(r[0]); if (p >= 0) sel[k].splice(p, 1); else if (sel[k].length < 20) sel[k].push(r[0]); else { err = '一度に選べるのは 20 件までです。'; drawn = ''; } draw(); var n = $('pl').querySelector('[data-id="' + k + r[0] + '"]'); if (n) n.focus(); };
-          l.append(i, s, e); $('pl').append(l);
-        });
-        var g = document.createElement('div'), b = document.createElement('button'); g.className = 'go'; b.dataset.p = k; b.textContent = sel[k].length ? KIND[k] + '：選んだ ' + sel[k].length + ' 件を始める' : KIND[k] + '：始めるものを選んでください';
-        b.onclick = function () { press(k, sel[k].slice()); }; g.append(b); $('pl').append(g);
+          l.append(i);
+        } else { var g0 = document.createElement('span'); g0.className = 'nb'; l.append(g0); }
+        s.textContent = r[0] + ' ' + KIND[k] + (at >= 0 && sel[k].length > 1 ? '（' + (at + 1) + '）' : '');
+        var tg = function (c, v) { var t = document.createElement('small'); t.className = 'tg ' + c; t.textContent = v; s.append(' ', t); }, ln = function (v, c) { if (!v) return; var t = document.createElement('div'); t.textContent = v; if (c) t.className = c; e.append(t, ' '); };
+        if (STATE[r[4]]) tg(r[4], STATE[r[4]]); if (late) tg('k', '期限切れ');
+        e.className = 'sub'; ln(r[2] == null ? '' : r[2] + KIND.w); ln(r[3], late ? 'bad' : '');
+        l.append(s, e); $('pl').append(l);
       });
+      if (show.length < rows.length || (all && rows.length > TOP + 2)) { var mb = document.createElement('button'); mb.className = 'mo'; mb.textContent = all ? '少なく表示' : '残り ' + (rows.length - show.length) + ' 件を表示'; mb.onclick = function () { all = !all; draw(); }; $('pl').append(mb); }
+      ['a', 'b'].forEach(function (k) { if (!sel[k].length) return;
+        var g = document.createElement('div'), b = document.createElement('button'); g.className = 'go'; b.dataset.p = k; b.textContent = KIND[k] + '：選んだ ' + sel[k].length + ' 件を始める'; b.onclick = function () { press(k, sel[k].slice()); }; g.append(b); $('pl').append(g); });
     }
     var hold = sending || !!ask || !!unsent || open(x.c);
-    $('pl').querySelectorAll('button').forEach(function (b) { b.disabled = hold || !sel[b.dataset.p].length; }); $('pl').querySelectorAll('input').forEach(function (i) { i.disabled = sending || !!ask || !!unsent; });
+    $('pl').querySelectorAll('button[data-p]').forEach(function (b) { b.disabled = hold; }); $('pl').querySelectorAll('input').forEach(function (i) { i.disabled = sending || !!ask || !!unsent; });
   }
   // 止める・外す：PC が知らせてきたものだけを出す。いつも、もう一度確かめてから送る
   var drawnX = '';
