@@ -115,12 +115,17 @@
     var did = x.c && x.c.s === 'ok' ? doneOf(x.c.id) : null, hd = arr(st.hd).filter(function (r) { return !(did && did.k === 'h' && r[0] === did.ids[0] && r[3] === did.at); });
     var rows = arr(st.w).map(function (r) { return [r[0], r[1], r[2], r[3], 'w']; }).concat(arr(st.nx), hd.map(function (r) { return [r[0], 'b', r[1], '', 'k']; }), list.map(function (r) { return [r[0], r[1], r[2], r[3], r[4] || '', 1]; }));
     rows = rows.map(function (r, i) { return { r: r, d: dueN(r[3]), i: i }; }).sort(function (p, q) { return (p.d === q.d ? 0 : p.d < q.d ? -1 : 1) || p.i - q.i; });
-    $('pk').hidden = !fresh; if ($('pf')) $('pf').hidden = !list.length; if (!fresh) { drawn = ''; return; }
-    if (!rows.length) {   // 0 件と「PC が読めていない」を分ける。0 件と出すのは、PC が新しい一覧を全部読めていて、件数も 0 のときだけ
-      var known = Array.isArray(st.o) && st.oa != null && old + st.oa * 60 <= 7200 && st.a != null && st.b != null, left = Math.max((st.a || 0) + (st.b || 0), st.om || 0); drawn = ''; $('pl').textContent = '';
-      $('ph').textContent = !known ? '終わっていないタスク（不明）' : left ? '終わっていないタスク（' + left + '）' : '残っているタスクはありません（0 件）';
-      $('pa').textContent = !known ? 'PC が新しい一覧を読めていないので、残りの数は分かりません。' : '一覧は ' + ago(old + st.oa * 60) + 'のものです。' + (left ? '番号はまだ届いていません。' : ''); return;
+    // 一覧は、どちらの PC で読んでも同じもの。一覧に出す行がないときは、2 台のうち新しいほうの一覧で答える。0 件と出すのは、その PC が新しい一覧を全部読めていて、件数も行（作業中・保留・確認待ち）も 0 のときだけ
+    if (!rows.length || !fresh) {
+      var ok = function (d) { var y = (data && data[d]) || {}, t = y.st || {}, g = age(d); return g != null && g <= 7200 && Array.isArray(t.o) && t.oa != null && g + t.oa * 60 <= 7200 && t.a != null && t.b != null ? { d: d, s: g + t.oa * 60, left: Math.max((t.a || 0) + (t.b || 0), (t.om || 0) + arr(t.o).length + arr(t.w).length + arr(t.nx).length + arr(t.hd).length) } : null; };
+      var od = dev === 'home' ? 'vps' : 'home', k1 = ok(dev), k2 = ok(od), k0 = k1 && k2 ? (k2.s < k1.s ? k2 : k1) : k1 || k2, mine = !!k0 && k0.d === dev, busyPc = '';
+      if (k0 && !k0.left) [dev, od].forEach(function (d) { var y = (data && data[d]) || {}, t = y.st || {}, g = age(d), n = g != null && g <= 7200 ? arr(t.w).length + arr(t.hd).length : 0; if (n > k0.left) { k0.left = n; busyPc = NAME[d]; } });   // 一覧を読んだ後に始めたもの・保留にしたもの
+      drawn = ''; $('pl').textContent = ''; if ($('pf')) $('pf').hidden = true;
+      $('pk').hidden = !fresh && !k0; if ($('pk').hidden) return;
+      $('ph').textContent = !k0 ? '終わっていないタスク（不明）' : k0.left ? '終わっていないタスク（' + k0.left + '）' : '残っているタスクはありません（0 件）';
+      $('pa').textContent = !k0 ? 'PC が新しい一覧を読めていないので、残りの数は分かりません。' : '一覧は ' + ago(k0.s) + 'のものです' + (mine ? '' : '（' + NAME[k0.d] + 'が読んだもの）') + '。' + (busyPc ? busyPc + 'に、作業中か保留のものがあります。' : k0.left ? (mine ? '番号はまだ届いていません。' : '選んで始めるには、' + NAME[k0.d] + 'に切り替えてください。') : ''); return;
     }
+    $('pk').hidden = false; if ($('pf')) $('pf').hidden = !list.length;
     $('ph').textContent = '終わっていないタスク（' + (rows.length + (st.om || 0)) + '）';
     $('pa').textContent = Array.isArray(st.o) && st.oa != null ? '一覧は ' + ago(old + (st.oa || 0) * 60) + 'のものです。' + (st.om ? 'ほかに ' + st.om + ' 件あります。' : '') : '作業中のものだけです（PC が新しい一覧を読めていません）。';
     var now = Date.now(), key = JSON.stringify([dev, rows.map(function (o) { return [o.r, o.d < now]; }), sel, all]); if (key !== drawn) {
