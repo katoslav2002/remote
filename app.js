@@ -219,6 +219,21 @@
   document.querySelectorAll('[data-d]').forEach(function (b) { b.onclick = function () { dev = b.dataset.d; ls.s('dev', dev); err = ''; draw(); }; });
   document.querySelectorAll('[data-k]').forEach(function (b) { b.onclick = function () { if (b.dataset.k === 's') { $('sp').hidden = !$('sp').hidden; if (!$('sp').hidden) $('sp').scrollIntoView({ block: 'nearest' }); } else press(b.dataset.k); }; });
   $('spgo').onclick = function () { press('s'); };
+  // 日ごとの数字：開いたときと「読み直す」を押したときにだけ読む。スマホには保存しない（閉じれば消える）
+  var svBusy = false;
+  async function sales() {
+    if (svBusy || !cfg) return; svBusy = true; $('svm').textContent = '読み込み中…'; var r = null;
+    try { r = await call({ op: 'rv' }); } catch (e) { r = null; }
+    svBusy = false; $('svb').hidden = false;
+    if (!r || !r.ok || !Array.isArray(r.d)) { $('svm').textContent = r && r.e === 'key' ? ERR.key : r && r.e === 'none' ? '数字が見つかりませんでした。' : r && (r.e || r.error) ? '読めませんでした。PC 側の更新がまだかもしれません。' : '通信できませんでした。'; return; }
+    var t = document.createElement('table'); t.style.cssText = 'border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums';
+    var line = function (c, b) { var tr = document.createElement('tr'); c.forEach(function (x, i) { var td = document.createElement(b ? 'th' : 'td'); td.textContent = x; td.style.cssText = 'padding:3px 6px;white-space:nowrap;text-align:' + (i < 2 ? 'left' : 'right'); tr.appendChild(td); }); t.appendChild(tr); };
+    var S = function (x) { return String(x == null ? '' : x).slice(0, 24); }; line((Array.isArray(r.h) ? r.h : []).slice(0, 5).map(S), true); line([S(r.tl), ''].concat((r.t || []).slice(0, 3).map(S)), true);
+    r.d.slice(0, 31).forEach(function (x) { line([0, 1, 2, 3, 4].map(function (i) { return String(x[i] == null ? '' : x[i]); })); });
+    $('svt').textContent = ''; $('svt').appendChild(t); $('svm').textContent = r.d.length ? '' : 'まだ数字がありません。';
+  }
+  $('svd').addEventListener('toggle', function () { if ($('svd').open && !$('svt').firstChild) sales(); });
+  $('svb').onclick = sales;
   $('re').onclick = function () { run({ op: 'rs' }); };
   $('no').onclick = close; $('yes').onclick = function () { var c = ask; close(); send(c); };
   $('cx').onclick = function () { if (unsent) send(unsent); else { var c = data[dev].c; run({ op: 'rx', d: dev, id: c.id }); } };
